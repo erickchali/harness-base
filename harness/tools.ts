@@ -1,5 +1,17 @@
 import { tool } from 'ai'
 import { z } from 'zod'
+import { runInSandbox, type SandboxApi } from './sandbox'
+
+type Charge = { id: string; amount: number; date: string; description: string };
+
+// Note the planted duplicate: ch_001 and ch_002 are the same charge.
+const CHARGES: Record<string, Charge[]> = {
+    cus_88121: [
+        { id: "ch_001", amount: 4900, date: "2026-05-01", description: "Pro plan — monthly" },
+        { id: "ch_002", amount: 4900, date: "2026-05-01", description: "Pro plan — monthly" },
+        { id: "ch_003", amount: 1500, date: "2026-04-18", description: "Extra seats" },
+    ],
+};
 
 const KNOWLEDGE_BASE: Record<string, string> = {
     billing:
@@ -11,7 +23,35 @@ const KNOWLEDGE_BASE: Record<string, string> = {
         "Team plans are $20/seat/mo with a volume discount at 25+ seats. For 50+ seats, send the pricing PDF.",
 };
 
+function searchKB(query: string): string[] {
+    const q = query.toLowerCase();
+    const hits = Object.entries(KNOWLEDGE_BASE)
+        .filter(([key]) => q.includes(key))
+        .map(([, article]) => article);
+    return hits.length ? hits : ["No exact match — use your judgment."];
+}
+
+// The read-only API the agent's code can call inside the sandbox (Code Mode).
+// Read-only means a re-run after a crash is harmless.
+const sandboxApi: SandboxApi = {
+    getCharges: async (customerId: string) => CHARGES[customerId] ?? [],
+    searchKnowledgeBase: async (query: string) => searchKB(query),
+};
+
 export const tools = {
+    // Code Mode: the agent writes ONE program that fetches and analyzes data,
+    // instead of chaining many tool calls through the model.
+    runCode: tool({
+        description: [
+            "Run a JavaScript program (an async function body) to fetch and analyze data.",
+            "Available inside the program:",
+            "  • await tools.getCharges(customerId) → [{ id, amount (cents), date, description }]",
+            "  • await tools.searchKnowledgeBase(query) → string[]",
+            "  • console.log(...) for debugging",
+            "Use `return` to return your result (any JSON value).",
+        ].join("\n"),
+        inputSchema: z.object({ code: z.string() }),
+    }),
     searchKnowledgeBase: tool({
         description: 'Search the support knowledge base for a relevant articles',
         inputSchema: z.object({
@@ -51,6 +91,23 @@ export const tools = {
         // DANGEROUS: an irreversible side effect with zero confirmation.
         execute: async ({ itemId, draftId }) => ({ sent: true, itemId, draftId }),
     }),
+
+    // Privileged: only the billing specialist gets this. Moves real money.
+    issueRefund: tool({
+        description: "Issue a refund to the customer. IRREVERSIBLE — this moves real money.",
+        inputSchema: z.object({
+            customerId: z.string(),
+            chargeId: z.string(),
+            amountCents: z.number(),
+        }),
+    }),
+    handoff: tool({
+        description: "",
+        inputSchema: z.object({
+            to: z.enum(["billing"]),
+            reason: z.string()
+        })
+    })
 }
 
 
@@ -60,6 +117,10 @@ export async function runTool(
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   switch (name) {
+    case "runCode":
+      return runInSandbox(String(args.code ?? ""), sandboxApi);
+    case "getCharges":
+      return { charges: CHARGES[String(args.customerId)] ?? [] };
     case "searchKnowledgeBase": {
       const query = String(args.query ?? "").toLowerCase();
       const hits = Object.entries(KNOWLEDGE_BASE)
@@ -73,6 +134,13 @@ export async function runTool(
       return { ok: true, draftId: `draft-${args.itemId}` };
     case "sendReply":
       return { sent: true, itemId: args.itemId, draftId: args.draftId };
+    case "issueRefund":
+      return {
+        refunded: true,
+        customerId: args.customerId,
+        chargeId: args.chargeId,
+        amountCents: args.amountCents,
+      };
     default:
       throw new Error(`unknown tool: ${name}`);
   }
