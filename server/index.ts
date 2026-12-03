@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { runAgentWorkflow } from "../harness/runtime";
 import { type ClientMessage } from "@shared/events";
+import { runSupervisorWorkflow } from 'harness/supervisor';
 
 const PORT = Number(process.env.PORT ?? 8787);
 
@@ -47,7 +48,9 @@ async function main() {
       }
 
       if (message.type === 'submit_task'){
-        await DBOS.startWorkflow(runAgentWorkflow)(message.input);
+        console.log(`Message Mode: ${message.mode}`)
+        const workflow = message.mode === 'supervised' ? runSupervisorWorkflow : runAgentWorkflow;
+        await DBOS.startWorkflow(workflow)(message.input);
       }
     });
     for (const event of await history()) socket.send(JSON.stringify(event))
