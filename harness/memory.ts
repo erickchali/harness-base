@@ -1,7 +1,6 @@
 import { generateText } from "ai";
 import type { ModelMessage } from "ai";
 import { model } from "./model";
-import { SYSTEM_PROMPT } from "./system-prompt";
 
 // Compact once the recent-turns window grows past MAX_CONTEXT_TOKENS, peeling
 // the oldest turns into the summary until it's back under KEEP_CONTEXT_TOKENS.
@@ -33,6 +32,7 @@ export function buildContext(
     turns: ModelMessage[][],
 ): ModelMessage[] {
     const context: ModelMessage[] = [
+        { role: "system", content: systemPrompt }, // the CURRENT agent's prompt
         { role: "user", content: task }, // the goal is pinned, never summarized away
     ];
     if (summary) {

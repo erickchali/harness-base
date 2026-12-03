@@ -57,13 +57,6 @@ export const tools = {
         inputSchema: z.object({
             query: z.string().describe('what we are looking for'),
         }),
-        execute: async ({ query }) => {
-            const hits = Object.entries(KNOWLEDGE_BASE)
-                .filter(([key]) => query.toLowerCase().includes(key))
-                .map(([, article]) => article)
-
-            return { articles: hits.length ? hits : ['Not exact match - user your best judgement'] }
-        }
     }),
     classifyItem: tool({
         description: "Classify a work item into a category.",
@@ -71,7 +64,6 @@ export const tools = {
             itemId: z.string(),
             category: z.enum(["billing", "technical", "sales", "other"]),
         }),
-        execute: async ({ itemId, category }) => ({ ok: true, itemId, category }),
     }),
 
     draftReply: tool({
@@ -80,7 +72,6 @@ export const tools = {
             itemId: z.string(),
             message: z.string(),
         }),
-        execute: async ({ itemId }) => ({ ok: true, draftId: `draft-${itemId}` }),
     }),
     sendReply: tool({
         description: "Send the drafted reply to the customer. This really emails them.",
@@ -88,8 +79,6 @@ export const tools = {
             itemId: z.string(),
             draftId: z.string(),
         }),
-        // DANGEROUS: an irreversible side effect with zero confirmation.
-        execute: async ({ itemId, draftId }) => ({ sent: true, itemId, draftId }),
     }),
 
     // Privileged: only the billing specialist gets this. Moves real money.

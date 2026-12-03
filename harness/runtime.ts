@@ -13,7 +13,6 @@ import {
   MAX_CONTEXT_TOKENS,
   KEEP_CONTEXT_TOKENS
 } from './memory';
-import { SYSTEM_PROMPT } from './system-prompt';
 import { agents, triageAgent } from './agents';
 
 
@@ -37,7 +36,6 @@ async function modelTurn(
 ): Promise<Turn> {
   const result = streamText({
     model,
-    instructions: SYSTEM_PROMPT,
     allowSystemInMessages: true,
     messages: context,
     tools: agentTools
@@ -135,9 +133,7 @@ export async function agentWorkflow(input: string): Promise<string> {
     const turn = await DBOS.runStep(() => modelTurn(workflowId, context, currentAgent.tools), {
       name: `model-${step}`,
     });
-    const turnMessages: ModelMessage[] = await turn.responseMessages;
-
-    turnMessages.push(...(turnMessages));
+    const turnMessages: ModelMessage[] = [...turn.responseMessages];
 
     // no more tool calls, then it means we already have everything we need.
     if (turn.toolCalls.length === 0) {
