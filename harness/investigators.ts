@@ -1,5 +1,5 @@
 import z from "zod";
-import { CHARGES } from "./tools";
+import { CHARGES, searchKB } from "./tools";
 import { generateText, stepCountIs, tool, type ToolSet } from "ai";
 import { model } from "./model";
 
